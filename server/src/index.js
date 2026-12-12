@@ -5,7 +5,7 @@ import express from 'express';
 import cors from 'cors';
 import { config } from './config.js';
 import { accessMode } from './sheet.js';
-import { getSubmissions } from './service.js';
+import { getSubmissions, getResponses, buildExcel } from './service.js';
 
 const app = express();
 app.use(cors());
@@ -13,6 +13,27 @@ app.use(cors());
 app.get('/api/submissions', async (_req, res) => {
   try {
     res.json(await getSubmissions());
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.get('/api/responses', async (req, res) => {
+  const { jamiat, jamaat } = req.query;
+  if (!jamiat || !jamaat) return res.status(400).json({ error: 'jamiat and jamaat are required' });
+  try {
+    res.json(await getResponses(String(jamiat), String(jamaat)));
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.get('/api/export', async (req, res) => {
+  try {
+    const { buffer, filename } = await buildExcel(req.query.jamiat ? String(req.query.jamiat) : '');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
+    res.send(buffer);
   } catch (err) {
     res.status(502).json({ error: err.message });
   }

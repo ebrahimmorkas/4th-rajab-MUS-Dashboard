@@ -1,9 +1,8 @@
-// Turns raw sheet rows into { jamiats: [{ name, jamaats: [{ name, submittedAt, count }] }] }.
-// Only jamiat, jamaat and timestamp ever leave the server; every other column is dropped here.
+// Turns raw sheet rows (header row first) into clean records, and records into the dashboard summary.
 import { config } from './config.js';
 
-const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ');
-const key = (s) => norm(s).toLowerCase();
+export const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ');
+export const key = (s) => norm(s).toLowerCase();
 
 function findColumn(headers, configured, needle) {
   if (configured) {
@@ -18,52 +17,90 @@ function findColumn(headers, configured, needle) {
   return i;
 }
 
-export function buildSubmissions(rows) {
-  if (!rows.length) return { jamiats: [], totalJamaats: 0, totalResponses: 0 };
-  const [headers, ...data] = rows;
+/**
+ * The form branches by jamiat, so the sheet has one "Jamaat (<JAMIAT>)" column per jamiat.
+ * parseSheet collapses those into a single "Jamaat" column placed right after "Jamiat".
+ *
+ * Returns { questions: string[], records: [{ jamiat, jamaat, timestamp, answers: string[] }] }
+ * where answers[i] is the answer to questions[i].
+ */
+export function parseSheet(rows) {
+  if (!rows.length) return { questions: [], records: [] };
+  const [rawHeaders, ...data] = rows;
+  const headers = rawHeaders.map(norm);
   const jamiatIdx = findColumn(headers, config.jamiatColumn, 'jamiat');
   const tsIdx = headers.findIndex((h) => key(h).includes('timestamp'));
 
-  // The form branches by jamiat, so there is one "Jamaat (<JAMIAT>)" column per jamiat.
-  // Map each jamiat name to its column; a plain "Jamaat" column (or JAMAAT_COLUMN) is the fallback.
   const jamaatCols = new Map(); // jamiat key -> column index
-  const genericJamaatIdx = [];
+  const jamaatIdxs = new Set();
   if (config.jamaatColumn) {
-    genericJamaatIdx.push(findColumn(headers, config.jamaatColumn, 'jamaat'));
+    jamaatIdxs.add(findColumn(headers, config.jamaatColumn, 'jamaat'));
   } else {
     headers.forEach((h, i) => {
-      const m = norm(h).match(/^jamaat\s*\((.*)\)$/i);
-      if (m) jamaatCols.set(key(m[1]), i);
-      else if (key(h).startsWith('jamaat')) genericJamaatIdx.push(i);
+      const m = h.match(/^jamaat\s*\((.*)\)$/i);
+      if (m) {
+        jamaatCols.set(key(m[1]), i);
+        jamaatIdxs.add(i);
+      } else if (key(h).startsWith('jamaat')) {
+        jamaatIdxs.add(i);
+      }
     });
-    if (!jamaatCols.size && !genericJamaatIdx.length) findColumn(headers, '', 'jamaat'); // throws a clear error
+    if (!jamaatIdxs.size) findColumn(headers, '', 'jamaat'); // throws a clear error
   }
+  const generic = [...jamaatIdxs].filter((i) => ![...jamaatCols.values()].includes(i));
   const jamaatFor = (row, jamiat) => {
     const own = jamaatCols.get(key(jamiat));
     if (own !== undefined && norm(row[own])) return norm(row[own]);
-    for (const i of [...genericJamaatIdx, ...jamaatCols.values()]) if (norm(row[i])) return norm(row[i]);
+    for (const i of [...generic, ...jamaatCols.values()]) if (norm(row[i])) return norm(row[i]);
     return '';
   };
 
-  const byJamiat = new Map();
-  let totalResponses = 0;
+  // Output columns: every original column except the per-jamiat jamaat ones, with "Jamaat" after "Jamiat".
+  const kept = headers.map((_, i) => i).filter((i) => !jamaatIdxs.has(i));
+  const questions = [];
+  const plan = []; // column index, or 'JAMAAT'
+  for (const i of kept) {
+    questions.push(headers[i] || `Column ${i + 1}`);
+    plan.push(i);
+    if (i === jamiatIdx) {
+      questions.push('Jamaat');
+      plan.push('JAMAAT');
+    }
+  }
 
+  const records = [];
   for (const row of data) {
     const jamiat = norm(row[jamiatIdx]);
     const jamaat = jamaatFor(row, jamiat);
     if (!jamiat || !jamaat) continue;
-    totalResponses++;
-    const ts = tsIdx >= 0 ? norm(row[tsIdx]) : '';
+    records.push({
+      jamiat,
+      jamaat,
+      timestamp: tsIdx >= 0 ? norm(row[tsIdx]) : '',
+      answers: plan.map((p) => (p === 'JAMAAT' ? jamaat : String(row[p] ?? '').trim())),
+    });
+  }
+  return { questions, records };
+}
 
-    if (!byJamiat.has(key(jamiat))) byJamiat.set(key(jamiat), { name: jamiat, jamaats: new Map() });
-    const group = byJamiat.get(key(jamiat));
-    const existing = group.jamaats.get(key(jamaat));
+/** Dashboard summary: { jamiats: [{ name, jamaats: [{ name, submittedAt, lastSubmittedAt, count }] }] } */
+export function summarize({ records }) {
+  const byJamiat = new Map();
+  for (const r of records) {
+    if (!byJamiat.has(key(r.jamiat))) byJamiat.set(key(r.jamiat), { name: r.jamiat, jamaats: new Map() });
+    const group = byJamiat.get(key(r.jamiat));
+    const existing = group.jamaats.get(key(r.jamaat));
     if (existing) {
       existing.count++;
-      existing.lastSubmittedAt = ts || existing.lastSubmittedAt;
+      existing.lastSubmittedAt = r.timestamp || existing.lastSubmittedAt;
     } else {
       // Rows are in submission order, so the first one seen is the first submission.
-      group.jamaats.set(key(jamaat), { name: jamaat, submittedAt: ts, lastSubmittedAt: ts, count: 1 });
+      group.jamaats.set(key(r.jamaat), {
+        name: r.jamaat,
+        submittedAt: r.timestamp,
+        lastSubmittedAt: r.timestamp,
+        count: 1,
+      });
     }
   }
 
@@ -75,6 +112,9 @@ export function buildSubmissions(rows) {
   return {
     jamiats,
     totalJamaats: jamiats.reduce((n, j) => n + j.jamaats.length, 0),
-    totalResponses,
+    totalResponses: records.length,
   };
 }
+
+// Kept for compatibility with earlier callers/tests.
+export const buildSubmissions = (rows) => summarize(parseSheet(rows));

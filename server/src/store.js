@@ -4,7 +4,7 @@ import { config } from './config.js';
 
 const Snapshot = mongoose.model(
   'Snapshot',
-  new mongoose.Schema({ _id: String, data: Object, syncedAt: Date }, { versionKey: false })
+  new mongoose.Schema({ _id: String, data: Object, sheet: Object, syncedAt: Date }, { versionKey: false })
 );
 
 let connected = false;
@@ -21,9 +21,9 @@ export async function connectStore() {
   return connected;
 }
 
-export async function saveSnapshot(data, syncedAt) {
+export async function saveSnapshot(data, sheet, syncedAt) {
   if (!connected) return;
-  await Snapshot.updateOne({ _id: 'latest' }, { data, syncedAt }, { upsert: true });
+  await Snapshot.updateOne({ _id: 'latest' }, { data, sheet, syncedAt }, { upsert: true });
 }
 
 export async function loadSnapshot() {

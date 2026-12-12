@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AnswersModal from './AnswersModal.jsx';
 
 const REFRESH_MS = 10_000; // poll interval while the page is visible
 const HIGHLIGHT_MS = 60_000; // how long a newly arrived jamaat stays highlighted
@@ -15,6 +16,8 @@ export default function App() {
   const [fresh, setFresh] = useState(() => new Map()); // key -> time it first appeared
   const [, tick] = useState(0);
   const seen = useRef(null);
+  const [open, setOpen] = useState(null); // { jamiat, jamaat } whose answers are shown
+  const closeModal = useCallback(() => setOpen(null), []);
 
   const load = useCallback(async (manual = false) => {
     if (manual) setLoading(true);
@@ -90,7 +93,7 @@ export default function App() {
     <div className="page">
       <header>
         <h1>4th Rajab MUS Follow-up</h1>
-        <p className="sub">Jamaats that have already submitted the form. No need to call these.</p>
+        <p className="sub">Jamaats that have already submitted the form. No need to call these. Click a jamaat to see its answers.</p>
       </header>
 
       <section className="toolbar">
@@ -110,6 +113,14 @@ export default function App() {
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Type a jamaat name" />
         </label>
         <button onClick={() => load(true)} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
+        <a
+          className="button secondary"
+          href={`/api/export${jamiat === ALL ? '' : `?jamiat=${encodeURIComponent(jamiat)}`}`}
+          download
+          title={jamiat === ALL ? 'All responses' : `Responses from ${jamiat}`}
+        >
+          ⬇ Download Excel
+        </a>
       </section>
 
       {payload && (
@@ -138,7 +149,9 @@ export default function App() {
               {j.jamaats.map((m) => (
                 <li key={m.name} className={isFresh(j.name, m.name) ? 'new' : undefined}>
                   <span className="tick" aria-hidden>✓</span>
-                  <span className="name">{m.name}</span>
+                  <button className="name link" onClick={() => setOpen({ jamiat: j.name, jamaat: m.name })}>
+                    {m.name}
+                  </button>
                   {isFresh(j.name, m.name) && <span className="new-tag">NEW</span>}
                   {m.count > 1 && <span className="badge" title="Submitted more than once">×{m.count}</span>}
                   {m.submittedAt && <span className="when">{m.submittedAt}</span>}
@@ -148,6 +161,8 @@ export default function App() {
           </section>
         ))}
       </main>
+
+      {open && <AnswersModal jamiat={open.jamiat} jamaat={open.jamaat} onClose={closeModal} />}
     </div>
   );
 }
