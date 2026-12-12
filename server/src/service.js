@@ -88,3 +88,52 @@ export async function buildExcel(jamiat) {
   const label = (jamiat || 'All jamiats').replace(/[^\w ()-]+/g, '').trim();
   return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `MUS Follow-up - ${label} - ${date}.xlsx`, count: records.length };
 }
+
+const YES_NO = { yes: 'yes', y: 'yes', no: 'no', n: 'no' };
+
+/**
+ * Super-admin summary of every Yes/No question.
+ * A question counts as Yes/No when at least 70% of its non-empty answers are "Yes" or "No".
+ * Each jamaat counts once, using its latest submission.
+ */
+export async function getYesNoSummary() {
+  const { sheet, syncedAt, stale } = await load();
+  if (!sheet) throw new Error('Data is not available right now. Try again in a moment.');
+
+  const latest = new Map(); // jamiat|jamaat -> record (later rows overwrite earlier ones)
+  for (const r of sheet.records) latest.set(`${key(r.jamiat)}|${key(r.jamaat)}`, r);
+  const records = [...latest.values()];
+
+  const questions = [];
+  sheet.questions.forEach((question, qi) => {
+    const answered = records.filter((r) => r.answers[qi]);
+    const values = answered.map((r) => YES_NO[key(r.answers[qi])]);
+    const yn = values.filter(Boolean).length;
+    if (answered.length < 3 || yn / answered.length < 0.7) return;
+
+    const bucket = () => ({ count: 0, byJamiat: new Map() });
+    const groups = { yes: bucket(), no: bucket() };
+    answered.forEach((r, i) => {
+      const g = groups[values[i]];
+      if (!g) return;
+      g.count++;
+      if (!g.byJamiat.has(r.jamiat)) g.byJamiat.set(r.jamiat, []);
+      g.byJamiat.get(r.jamiat).push(r.jamaat);
+    });
+    const finish = (g) => ({
+      count: g.count,
+      jamiats: [...g.byJamiat]
+        .map(([name, jamaats]) => ({ name, jamaats: jamaats.sort((a, b) => a.localeCompare(b)) }))
+        .sort((a, b) => b.jamaats.length - a.jamaats.length || a.name.localeCompare(b.name)),
+    });
+    questions.push({
+      question,
+      yes: finish(groups.yes),
+      no: finish(groups.no),
+      other: answered.length - yn,
+      unanswered: records.length - answered.length,
+    });
+  });
+
+  return { totalJamaats: records.length, questions, syncedAt, stale };
+}

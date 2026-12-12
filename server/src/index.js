@@ -5,7 +5,7 @@ import express from 'express';
 import cors from 'cors';
 import { config } from './config.js';
 import { accessMode } from './sheet.js';
-import { getSubmissions, getResponses, buildExcel } from './service.js';
+import { getSubmissions, getResponses, buildExcel, getYesNoSummary } from './service.js';
 
 const app = express();
 app.use(cors());
@@ -34,6 +34,14 @@ app.get('/api/export', async (req, res) => {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
     res.send(buffer);
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.get('/api/admin/yesno', async (_req, res) => {
+  try {
+    res.json(await getYesNoSummary());
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
