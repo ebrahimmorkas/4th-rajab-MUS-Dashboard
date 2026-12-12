@@ -43,3 +43,11 @@ li:first-child { border-top: none; }
 .name { flex: 1; }
 .badge { font-size: .75rem; color: var(--muted); }
 .when { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+
+/* Live indicator and newly arrived jamaats */
+.live { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; animation: pulse 2s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+li.new { background: #fffbe6; margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: 6px; animation: flash 1.5s ease-out; }
+@keyframes flash { from { background: #fde68a; } to { background: #fffbe6; } }
+.new-tag { font-size: .65rem; font-weight: 700; color: #92400e; background: #fde68a; border-radius: 4px; padding: 1px 5px; }

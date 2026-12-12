@@ -22,7 +22,7 @@ export const config = {
   sheetGid: env.SHEET_GID || '1743722236',
   jamiatColumn: env.JAMIAT_COLUMN?.trim() || '',
   jamaatColumn: env.JAMAAT_COLUMN?.trim() || '',
-  cacheSeconds: Number(env.CACHE_SECONDS) || 30,
+  cacheSeconds: Number(env.CACHE_SECONDS) || 5,
   mongoUri: env.MONGO_URI?.trim() || '',
   serviceAccount: loadServiceAccount(),
 };
