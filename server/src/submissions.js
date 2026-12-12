@@ -22,15 +22,35 @@ export function buildSubmissions(rows) {
   if (!rows.length) return { jamiats: [], totalJamaats: 0, totalResponses: 0 };
   const [headers, ...data] = rows;
   const jamiatIdx = findColumn(headers, config.jamiatColumn, 'jamiat');
-  const jamaatIdx = findColumn(headers, config.jamaatColumn, 'jamaat');
   const tsIdx = headers.findIndex((h) => key(h).includes('timestamp'));
+
+  // The form branches by jamiat, so there is one "Jamaat (<JAMIAT>)" column per jamiat.
+  // Map each jamiat name to its column; a plain "Jamaat" column (or JAMAAT_COLUMN) is the fallback.
+  const jamaatCols = new Map(); // jamiat key -> column index
+  const genericJamaatIdx = [];
+  if (config.jamaatColumn) {
+    genericJamaatIdx.push(findColumn(headers, config.jamaatColumn, 'jamaat'));
+  } else {
+    headers.forEach((h, i) => {
+      const m = norm(h).match(/^jamaat\s*\((.*)\)$/i);
+      if (m) jamaatCols.set(key(m[1]), i);
+      else if (key(h).startsWith('jamaat')) genericJamaatIdx.push(i);
+    });
+    if (!jamaatCols.size && !genericJamaatIdx.length) findColumn(headers, '', 'jamaat'); // throws a clear error
+  }
+  const jamaatFor = (row, jamiat) => {
+    const own = jamaatCols.get(key(jamiat));
+    if (own !== undefined && norm(row[own])) return norm(row[own]);
+    for (const i of [...genericJamaatIdx, ...jamaatCols.values()]) if (norm(row[i])) return norm(row[i]);
+    return '';
+  };
 
   const byJamiat = new Map();
   let totalResponses = 0;
 
   for (const row of data) {
     const jamiat = norm(row[jamiatIdx]);
-    const jamaat = norm(row[jamaatIdx]);
+    const jamaat = jamaatFor(row, jamiat);
     if (!jamiat || !jamaat) continue;
     totalResponses++;
     const ts = tsIdx >= 0 ? norm(row[tsIdx]) : '';
