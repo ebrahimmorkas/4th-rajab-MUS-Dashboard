@@ -1,0 +1,45 @@
+:root {
+  --bg: #f6f7f9;
+  --card: #fff;
+  --text: #1c2430;
+  --muted: #667085;
+  --border: #e3e6eb;
+  --accent: #0f766e;
+  --accent-soft: #e6f4f2;
+  --danger: #b42318;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.page { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+header h1 { margin: 0; font-size: 1.6rem; }
+.sub { margin: 4px 0 20px; color: var(--muted); }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 12px; }
+.toolbar label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; color: var(--muted); font-weight: 600; }
+.toolbar .grow { flex: 1; min-width: 200px; }
+select, input, button {
+  font: inherit; font-size: .95rem; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text);
+}
+select { min-width: 220px; }
+button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; font-weight: 600; }
+button:disabled { opacity: .6; cursor: default; }
+
+.meta { color: var(--muted); font-size: .9rem; margin: 8px 0 16px; }
+.error { background: #fef3f2; color: var(--danger); border: 1px solid #fecdca; padding: 10px 12px; border-radius: 8px; margin-bottom: 16px; }
+.empty { color: var(--muted); text-align: center; padding: 40px 0; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.card h2 { margin: 0 0 12px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; }
+.count { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 2px 10px; font-size: .85rem; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: flex; align-items: baseline; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
+li:first-child { border-top: none; }
+.tick { color: var(--accent); font-weight: 700; }
+.name { flex: 1; }
+.badge { font-size: .75rem; color: var(--muted); }
+.when { font-size: .75rem; color: var(--muted); white-space: nowrap; }
