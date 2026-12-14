@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import Modal from './Modal.jsx';
 import AnswersModal from './AnswersModal.jsx';
 import StatTile from './StatTile.jsx';
+import YesNoChart from './YesNoChart.jsx';
 import LiveBadge from './LiveBadge.jsx';
 import { usePolling } from './usePolling.js';
 
@@ -174,6 +175,8 @@ export default function AdminPage() {
           </div>
         )}
         {payload && !qs.length && <div className="empty card">No Yes/No questions found in the form yet.</div>}
+
+        {payload && qs.length > 0 && <YesNoChart questions={qs} onPick={(qi, answer) => setPick({ qi, answer })} />}
 
         <div className="q-grid">
           {qs.map((q, i) => (
