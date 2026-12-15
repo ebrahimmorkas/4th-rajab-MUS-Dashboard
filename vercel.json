@@ -8,6 +8,10 @@
     {
       "source": "/admin",
       "destination": "/index.html"
+    },
+    {
+      "source": "/follow-up",
+      "destination": "/index.html"
     }
   ]
 }

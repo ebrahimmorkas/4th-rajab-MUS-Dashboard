@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import TrackerPage from './TrackerPage.jsx';
 import AdminPage from './AdminPage.jsx';
+import FollowUpPage from './FollowUpPage.jsx';
+import { FORM_URL } from './links.js';
 
 const ROUTES = {
   '/': { label: 'Jamaat Tracker', icon: '📋' },
+  '/follow-up': { label: 'Follow-up', icon: '📞' },
   '/admin': { label: 'Super Admin Dashboard', icon: '📊' },
 };
 
@@ -59,10 +62,13 @@ export default function App() {
               </a>
             ))}
           </div>
+          <a className="form-link" href={FORM_URL} target="_blank" rel="noopener noreferrer" title="Open the Google Form in a new tab">
+            📝 Open form <span aria-hidden>↗</span>
+          </a>
         </div>
       </nav>
 
-      {path === '/admin' ? <AdminPage /> : <TrackerPage />}
+      {path === '/admin' ? <AdminPage /> : path === '/follow-up' ? <FollowUpPage /> : <TrackerPage />}
 
       <footer className="footer">Live from the Google Form · updates every 10 seconds</footer>
     </div>

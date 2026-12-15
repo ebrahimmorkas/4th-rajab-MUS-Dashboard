@@ -17,3 +17,9 @@ npm start              # Express serves the API and the dashboard on PORT
 
 Settings live in `server/.env` (copy from `server/.env.example`).
 Only the jamiat, jamaat and timestamp columns are sent to the browser.
+
+## Follow-up page (`/follow-up`)
+- **Not filled yet**: every jamaat in `server/src/jamaat-list.js` with no submission.
+  That list was copied from the form's "Jamaat (<JAMIAT>)" dropdowns. Update it if the form's jamaats change.
+- **Filled, no pictures**: no picture in any submission (picture questions are the columns holding
+  Google Drive links). Jamaats whose latest submission answered No to every Yes/No question are left out.

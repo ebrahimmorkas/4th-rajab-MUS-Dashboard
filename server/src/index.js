@@ -5,7 +5,7 @@ import express from 'express';
 import cors from 'cors';
 import { config } from './config.js';
 import { accessMode } from './sheet.js';
-import { getSubmissions, getResponses, buildExcel, getYesNoSummary } from './service.js';
+import { getSubmissions, getResponses, buildExcel, getYesNoSummary, getFollowUp } from './service.js';
 
 const app = express();
 app.use(cors());
@@ -42,6 +42,14 @@ app.get('/api/export', async (req, res) => {
 app.get('/api/admin/yesno', async (_req, res) => {
   try {
     res.json(await getYesNoSummary());
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.get('/api/followup', async (_req, res) => {
+  try {
+    res.json(await getFollowUp());
   } catch (err) {
     res.status(502).json({ error: err.message });
   }

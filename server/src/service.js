@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { readSheetRows } from './sheet.js';
 import { parseSheet, summarize, key } from './submissions.js';
 import { connectStore, saveSnapshot, loadSnapshot } from './store.js';
+import { JAMAAT_LIST } from './jamaat-list.js';
 
 let cache = null; // { data, sheet, syncedAt }
 let inflight = null;
@@ -90,26 +91,49 @@ export async function buildExcel(jamiat) {
 }
 
 const YES_NO = { yes: 'yes', y: 'yes', no: 'no', n: 'no' };
+const UPLOAD = /^https?:\/\/(drive|docs)\.google\.com\//i;
+
+/** Keeps each jamaat's latest submission (rows are in submission order). */
+function latestPerJamaat(records) {
+  const latest = new Map();
+  for (const r of records) latest.set(`${key(r.jamiat)}|${key(r.jamaat)}`, r);
+  return [...latest.values()];
+}
+
+/** A question counts as Yes/No when at least 3 jamaats answered it and 70%+ of answers are "Yes" or "No". */
+function yesNoColumns(sheet, records) {
+  return sheet.questions.flatMap((_, qi) => {
+    const answered = records.filter((r) => r.answers[qi]);
+    const yn = answered.filter((r) => YES_NO[key(r.answers[qi])]).length;
+    return answered.length >= 3 && yn / answered.length >= 0.7 ? [qi] : [];
+  });
+}
+
+/** File-upload questions: every non-empty answer is a Google Drive link. */
+function uploadColumns(sheet) {
+  return sheet.questions.flatMap((_, qi) => {
+    const values = sheet.records.map((r) => r.answers[qi]).filter(Boolean);
+    return values.length && values.every((v) => UPLOAD.test(v)) ? [qi] : [];
+  });
+}
 
 /**
  * Super-admin summary of every Yes/No question.
- * A question counts as Yes/No when at least 70% of its non-empty answers are "Yes" or "No".
  * Each jamaat counts once, using its latest submission.
  */
 export async function getYesNoSummary() {
   const { sheet, syncedAt, stale } = await load();
   if (!sheet) throw new Error('Data is not available right now. Try again in a moment.');
 
-  const latest = new Map(); // jamiat|jamaat -> record (later rows overwrite earlier ones)
-  for (const r of sheet.records) latest.set(`${key(r.jamiat)}|${key(r.jamaat)}`, r);
-  const records = [...latest.values()];
+  const records = latestPerJamaat(sheet.records);
+  const ynCols = new Set(yesNoColumns(sheet, records));
 
   const questions = [];
   sheet.questions.forEach((question, qi) => {
+    if (!ynCols.has(qi)) return;
     const answered = records.filter((r) => r.answers[qi]);
     const values = answered.map((r) => YES_NO[key(r.answers[qi])]);
     const yn = values.filter(Boolean).length;
-    if (answered.length < 3 || yn / answered.length < 0.7) return;
 
     const bucket = () => ({ count: 0, byJamiat: new Map() });
     const groups = { yes: bucket(), no: bucket() };
@@ -136,4 +160,62 @@ export async function getYesNoSummary() {
   });
 
   return { totalJamaats: records.length, questions, syncedAt, stale };
+}
+
+const byName = (a, b) => a.localeCompare(b);
+function groupByJamiat(items) {
+  const groups = new Map();
+  for (const { jamiat, jamaat } of items) {
+    if (!groups.has(jamiat)) groups.set(jamiat, []);
+    groups.get(jamiat).push(jamaat);
+  }
+  return [...groups]
+    .map(([name, jamaats]) => ({ name, jamaats: jamaats.sort(byName) }))
+    .sort((a, b) => byName(a.name, b.name));
+}
+
+/**
+ * Follow-up lists:
+ *  - noImages: filled the form but uploaded no picture in any submission. Jamaats whose latest
+ *    submission answered "No" to every Yes/No question are left out (they had nothing to photograph).
+ *  - notFilled: in the form's jamaat list but no submission yet.
+ */
+export async function getFollowUp() {
+  const { sheet, syncedAt, stale } = await load();
+  if (!sheet) throw new Error('Data is not available right now. Try again in a moment.');
+
+  const latest = latestPerJamaat(sheet.records);
+  const ynCols = yesNoColumns(sheet, latest);
+  const imgCols = uploadColumns(sheet);
+  const withImages = new Set(
+    sheet.records.filter((r) => imgCols.some((qi) => r.answers[qi])).map((r) => `${key(r.jamiat)}|${key(r.jamaat)}`)
+  );
+
+  const noImages = [];
+  const allNo = [];
+  for (const r of latest) {
+    if (withImages.has(`${key(r.jamiat)}|${key(r.jamaat)}`)) continue;
+    const yn = ynCols.map((qi) => YES_NO[key(r.answers[qi])]).filter(Boolean);
+    const target = yn.length && yn.every((v) => v === 'no') ? allNo : noImages;
+    target.push({ jamiat: r.jamiat, jamaat: r.jamaat });
+  }
+
+  const filled = new Set(latest.map((r) => `${key(r.jamiat)}|${key(r.jamaat)}`));
+  const notFilled = [];
+  for (const [jamiat, jamaats] of Object.entries(JAMAAT_LIST)) {
+    for (const jamaat of jamaats) {
+      if (!filled.has(`${key(jamiat)}|${key(jamaat)}`)) notFilled.push({ jamiat, jamaat });
+    }
+  }
+
+  return {
+    totalJamaats: Object.values(JAMAAT_LIST).reduce((n, list) => n + list.length, 0),
+    filled: latest.length,
+    imageQuestions: imgCols.map((qi) => sheet.questions[qi]),
+    noImages: groupByJamiat(noImages),
+    allNo: groupByJamiat(allNo),
+    notFilled: groupByJamiat(notFilled),
+    syncedAt,
+    stale,
+  };
 }
