@@ -5,7 +5,7 @@ import express from 'express';
 import cors from 'cors';
 import { config } from './config.js';
 import { accessMode } from './sheet.js';
-import { getSubmissions, getResponses, buildExcel, getYesNoSummary, getFollowUp } from './service.js';
+import { getSubmissions, getResponses, buildExcel, getYesNoSummary, getFollowUp, buildFollowUpExcel } from './service.js';
 
 const app = express();
 app.use(cors());
@@ -52,6 +52,18 @@ app.get('/api/followup', async (_req, res) => {
     res.json(await getFollowUp());
   } catch (err) {
     res.status(502).json({ error: err.message });
+  }
+});
+
+app.get('/api/followup-export', async (req, res) => {
+  try {
+    const { list, layout, jamiat } = req.query;
+    const { buffer, filename } = await buildFollowUpExcel(String(list || ''), String(layout || ''), jamiat ? String(jamiat) : '');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
+    res.send(buffer);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 

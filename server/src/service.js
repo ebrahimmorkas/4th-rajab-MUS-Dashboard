@@ -219,3 +219,77 @@ export async function getFollowUp() {
     stale,
   };
 }
+
+const FOLLOW_UP_LISTS = { notFilled: 'Not filled yet', noImages: 'Filled, no pictures' };
+
+function styleHeader(ws, columns) {
+  const header = ws.getRow(1);
+  header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+  header.alignment = { vertical: 'middle' };
+  header.height = 24;
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns } };
+}
+
+/** Excel sheet names: max 31 chars, none of []:*?/\, unique within the workbook. */
+function sheetName(name, used) {
+  const base = name.replace(/[[\]:*?/\\]/g, ' ').trim().slice(0, 31) || 'Sheet';
+  let out = base;
+  for (let i = 2; used.has(out.toLowerCase()); i++) out = `${base.slice(0, 31 - String(i).length - 1)} ${i}`;
+  used.add(out.toLowerCase());
+  return out;
+}
+
+/**
+ * Excel of a follow-up list ('notFilled' or 'noImages').
+ * layout 'perJamiat': a Summary sheet, then one sheet per jamiat listing its jamaats.
+ * layout 'single': one sheet with Jamiat and Jamaat columns.
+ */
+export async function buildFollowUpExcel(list, layout, jamiat) {
+  if (!FOLLOW_UP_LISTS[list]) throw new Error(`Unknown list "${list}"`);
+  const data = await getFollowUp();
+  const groups = data[list].filter((g) => !jamiat || key(g.name) === key(jamiat));
+
+  const wb = new ExcelJS.Workbook();
+  wb.created = new Date();
+  const frozen = { views: [{ state: 'frozen', ySplit: 1 }] };
+
+  if (layout === 'single') {
+    const ws = wb.addWorksheet(sheetName(FOLLOW_UP_LISTS[list], new Set()), frozen);
+    ws.columns = [
+      { header: '#', width: 6 },
+      { header: 'Jamiat', width: 24 },
+      { header: 'Jamaat', width: 40 },
+    ];
+    let n = 0;
+    for (const g of groups) for (const m of g.jamaats) ws.addRow([++n, g.name, m]);
+    styleHeader(ws, 3);
+  } else {
+    const used = new Set();
+    const summary = wb.addWorksheet(sheetName('Summary', used), frozen);
+    summary.columns = [
+      { header: 'Jamiat', width: 26 },
+      { header: 'Jamaats', width: 10 },
+    ];
+    for (const g of groups) summary.addRow([g.name, g.jamaats.length]);
+    const total = summary.addRow(['Total', groups.reduce((t, g) => t + g.jamaats.length, 0)]);
+    total.font = { bold: true };
+    styleHeader(summary, 2);
+
+    for (const g of groups) {
+      const ws = wb.addWorksheet(sheetName(g.name, used), frozen);
+      ws.columns = [
+        { header: '#', width: 6 },
+        { header: 'Jamaat', width: 40 },
+      ];
+      g.jamaats.forEach((m, i) => ws.addRow([i + 1, m]));
+      styleHeader(ws, 2);
+    }
+  }
+
+  const date = new Date().toISOString().slice(0, 10);
+  const scope = (jamiat || 'All jamiats').replace(/[^\w ()-]+/g, '').trim();
+  const shape = layout === 'single' ? 'one sheet' : 'sheet per jamiat';
+  const filename = `${FOLLOW_UP_LISTS[list].replace(/,/g, '')} - ${scope} - ${shape} - ${date}.xlsx`;
+  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename };
+}

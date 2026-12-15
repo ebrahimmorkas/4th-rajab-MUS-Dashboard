@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AnswersModal from './AnswersModal.jsx';
 import StatTile from './StatTile.jsx';
 import LiveBadge from './LiveBadge.jsx';
@@ -30,6 +30,39 @@ function CopyButton({ text }) {
     <button className="btn ghost sm copy-btn" onClick={copy} title="Copy these names">
       {done ? '✓ Copied' : '⧉ Copy'}
     </button>
+  );
+}
+
+const LAYOUTS = {
+  perJamiat: { label: 'One sheet per jamiat', hint: 'A sheet for each jamiat with its jamaats, plus a summary' },
+  single: { label: 'One sheet', hint: 'All in one sheet with Jamiat and Jamaat columns' },
+};
+
+/** Excel download of the open list, either one sheet per jamiat or a single sheet. */
+function DownloadMenu({ list, jamiat }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const close = (e) => ref.current?.open && !ref.current.contains(e.target) && (ref.current.open = false);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, []);
+  const href = (layout) =>
+    `/api/followup-export?${new URLSearchParams({ list, layout, ...(jamiat && { jamiat }) })}`;
+  return (
+    <details className="menu" ref={ref}>
+      <summary className="btn gold">⬇ Download Excel ▾</summary>
+      <div className="menu-panel card">
+        <div className="menu-title">
+          {TABS[list].label} · {jamiat || 'All jamiats'}
+        </div>
+        {Object.entries(LAYOUTS).map(([k, l]) => (
+          <a key={k} className="menu-item" href={href(k)} download onClick={() => (ref.current.open = false)}>
+            <strong>{l.label}</strong>
+            <span>{l.hint}</span>
+          </a>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -128,6 +161,7 @@ export default function FollowUpPage() {
             </div>
           </label>
           <div className="toolbar-actions">
+            <DownloadMenu list={tab} jamiat={jamiat === ALL ? '' : jamiat} />
             <button className="btn ghost" onClick={reload} disabled={loading} title="Refresh now">
               <span className={loading ? 'spin' : ''} aria-hidden>↻</span> Refresh
             </button>
