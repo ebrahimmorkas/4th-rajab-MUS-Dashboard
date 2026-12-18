@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import AnswersModal from './AnswersModal.jsx';
 import StatTile from './StatTile.jsx';
+import DownloadMenu from './DownloadMenu.jsx';
 import LiveBadge from './LiveBadge.jsx';
 import { usePolling } from './usePolling.js';
 import { FORM_URL } from './links.js';
@@ -39,31 +40,14 @@ const LAYOUTS = {
 };
 
 /** Excel download of the open list, either one sheet per jamiat or a single sheet. */
-function DownloadMenu({ list, jamiat }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const close = (e) => ref.current?.open && !ref.current.contains(e.target) && (ref.current.open = false);
-    document.addEventListener('click', close);
-    return () => document.removeEventListener('click', close);
-  }, []);
-  const href = (layout) =>
-    `/api/followup-export?${new URLSearchParams({ list, layout, ...(jamiat && { jamiat }) })}`;
-  return (
-    <details className="menu" ref={ref}>
-      <summary className="btn gold">⬇ Download Excel ▾</summary>
-      <div className="menu-panel card">
-        <div className="menu-title">
-          {TABS[list].label} · {jamiat || 'All jamiats'}
-        </div>
-        {Object.entries(LAYOUTS).map(([k, l]) => (
-          <a key={k} className="menu-item" href={href(k)} download onClick={() => (ref.current.open = false)}>
-            <strong>{l.label}</strong>
-            <span>{l.hint}</span>
-          </a>
-        ))}
-      </div>
-    </details>
-  );
+function FollowUpDownload({ list, jamiat }) {
+  const items = Object.entries(LAYOUTS).map(([k, l]) => ({
+    key: k,
+    label: l.label,
+    hint: l.hint,
+    href: `/api/followup-export?${new URLSearchParams({ list, layout: k, ...(jamiat && { jamiat }) })}`,
+  }));
+  return <DownloadMenu title={`${TABS[list].label} · ${jamiat || 'All jamiats'}`} items={items} />;
 }
 
 export default function FollowUpPage() {
@@ -161,7 +145,7 @@ export default function FollowUpPage() {
             </div>
           </label>
           <div className="toolbar-actions">
-            <DownloadMenu list={tab} jamiat={jamiat === ALL ? '' : jamiat} />
+            <FollowUpDownload list={tab} jamiat={jamiat === ALL ? '' : jamiat} />
             <button className="btn ghost" onClick={reload} disabled={loading} title="Refresh now">
               <span className={loading ? 'spin' : ''} aria-hidden>↻</span> Refresh
             </button>

@@ -159,7 +159,119 @@ export async function getYesNoSummary() {
     });
   });
 
-  return { totalJamaats: records.length, questions, syncedAt, stale };
+  return { totalJamaats: records.length, questions, counts: countSummary(sheet, records), syncedAt, stale };
+}
+
+/** "1,200" or " 45 " -> number; anything else (text, blank) -> null. */
+function toCount(v) {
+  const s = String(v ?? '').replace(/[,\s]/g, '');
+  return /^\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+}
+
+/** Count questions ("Kitna mumineen…"): at least 3 jamaats answered and 80%+ of answers are plain numbers. */
+function countColumns(sheet, records) {
+  return sheet.questions.flatMap((_, qi) => {
+    const answered = records.filter((r) => r.answers[qi]);
+    const nums = answered.filter((r) => toCount(r.answers[qi]) !== null).length;
+    return answered.length >= 3 && nums / answered.length >= 0.8 ? [qi] : [];
+  });
+}
+
+/**
+ * Count questions with each jamaat's number (latest submission):
+ * { questions: string[], jamiats: [{ name, jamaats: [{ name, values: (number|null)[] }] }] }
+ * values[i] answers questions[i]; null = left blank. Totals are summed in the browser.
+ */
+function countSummary(sheet, records) {
+  const cols = countColumns(sheet, records);
+  const groups = new Map();
+  for (const r of records) {
+    if (!groups.has(r.jamiat)) groups.set(r.jamiat, []);
+    groups.get(r.jamiat).push({ name: r.jamaat, values: cols.map((qi) => toCount(r.answers[qi])) });
+  }
+  return {
+    questions: cols.map((qi) => sheet.questions[qi]),
+    jamiats: [...groups]
+      .map(([name, jamaats]) => ({ name, jamaats: jamaats.sort((a, b) => byName(a.name, b.name)) }))
+      .sort((a, b) => byName(a.name, b.name)),
+  };
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const fileSafe = (s, max = 60) => s.replace(/[^\w ()-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+const xlsx = async (wb) => Buffer.from(await wb.xlsx.writeBuffer());
+
+const YES_NO_FILTERS = { yes: 'Only Yes', no: 'Only No', all: 'Yes and No' };
+
+/**
+ * Excel of one Yes/No question's answers. answer 'yes' or 'no': Jamiat | Jamaat.
+ * answer 'all': Jamiat | Jamaat | Answer (Yes rows first).
+ */
+export async function buildYesNoExcel(question, answer) {
+  if (!YES_NO_FILTERS[answer]) throw new Error(`Unknown answer "${answer}". Use yes, no or all.`);
+  const data = await getYesNoSummary();
+  const qi = data.questions.findIndex((q) => key(q.question) === key(question));
+  if (qi === -1) throw new Error('That Yes/No question was not found.');
+  const q = data.questions[qi];
+
+  const rows = [];
+  for (const k of answer === 'all' ? ['yes', 'no'] : [answer]) {
+    const list = q[k].jamiats.flatMap((j) => j.jamaats.map((m) => [j.name, m]));
+    list.sort((a, b) => byName(a[0], b[0]) || byName(a[1], b[1]));
+    for (const [jamiat, jamaat] of list) rows.push(answer === 'all' ? [jamiat, jamaat, k === 'yes' ? 'Yes' : 'No'] : [jamiat, jamaat]);
+  }
+
+  const wb = new ExcelJS.Workbook();
+  wb.created = new Date();
+  const ws = wb.addWorksheet(sheetName(`Q${qi + 1} ${YES_NO_FILTERS[answer]}`, new Set()), { views: [{ state: 'frozen', ySplit: 1 }] });
+  ws.columns = [
+    { header: 'Jamiat', width: 24 },
+    { header: 'Jamaat', width: 40 },
+    ...(answer === 'all' ? [{ header: 'Answer', width: 10 }] : []),
+  ];
+  ws.addRows(rows);
+  styleHeader(ws, ws.columns.length);
+
+  const filename = `Q${qi + 1} ${YES_NO_FILTERS[answer]} - ${fileSafe(q.question)} - ${today()}.xlsx`;
+  return { buffer: await xlsx(wb), filename };
+}
+
+/**
+ * Excel of the count questions, optionally for one jamiat.
+ * Sheet "By jamaat": Jamiat | Jamaat | one column per question, with a Total row.
+ * Sheet "By jamiat": Jamiat | Jamaats | one total column per question, with a Total row.
+ */
+export async function buildCountsExcel(jamiat) {
+  const { counts } = await getYesNoSummary();
+  const groups = counts.jamiats.filter((g) => !jamiat || key(g.name) === key(jamiat));
+  const sum = (list, i) => list.reduce((t, m) => t + (m.values[i] ?? 0), 0);
+
+  const wb = new ExcelJS.Workbook();
+  wb.created = new Date();
+  const frozen = { views: [{ state: 'frozen', ySplit: 1 }] };
+  const qCols = counts.questions.map((q) => ({ header: q, width: Math.min(Math.max(q.length * 0.6, 16), 34) }));
+  const bold = (row) => (row.font = { bold: true });
+
+  const byJamaat = wb.addWorksheet('By jamaat', frozen);
+  byJamaat.columns = [{ header: 'Jamiat', width: 24 }, { header: 'Jamaat', width: 40 }, ...qCols];
+  for (const g of groups) for (const m of g.jamaats) byJamaat.addRow([g.name, m.name, ...m.values]);
+  const all = groups.flatMap((g) => g.jamaats);
+  bold(byJamaat.addRow(['Total', '', ...counts.questions.map((_, i) => sum(all, i))]));
+  styleHeader(byJamaat, byJamaat.columns.length);
+
+  const byJamiat = wb.addWorksheet('By jamiat', frozen);
+  byJamiat.columns = [{ header: 'Jamiat', width: 24 }, { header: 'Jamaats', width: 10 }, ...qCols];
+  for (const g of groups) byJamiat.addRow([g.name, g.jamaats.length, ...counts.questions.map((_, i) => sum(g.jamaats, i))]);
+  bold(byJamiat.addRow(['Total', all.length, ...counts.questions.map((_, i) => sum(all, i))]));
+  styleHeader(byJamiat, byJamiat.columns.length);
+
+  for (const ws of [byJamaat, byJamiat]) {
+    ws.getRow(1).alignment = { vertical: 'middle', wrapText: true };
+    ws.getRow(1).height = 48;
+  }
+
+  const filename = `Mumineen counts - ${fileSafe(jamiat || 'All jamiats')} - ${today()}.xlsx`;
+  return { buffer: await xlsx(wb), filename };
 }
 
 const byName = (a, b) => a.localeCompare(b);

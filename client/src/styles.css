@@ -498,3 +498,50 @@ li.is-new .jamaat-row { background: #fffbeb; animation: flash 1.6s ease-out; }
   .bar-value { font-size: .68rem; }
   .x-text { display: none; }
 }
+
+/* ===== Mumineen counts (Super Admin) ===== */
+:root { --c0: #2f6fdb; --c0-soft: #e7effc; --c1: #8b5cf6; --c1-soft: #f1ebfe; }
+.q-head .menu { margin-left: auto; flex: none; }
+.counts { margin-bottom: 28px; }
+.section-head.card-head {
+  background: var(--card); padding: 14px 18px; border-radius: var(--radius); border: 1px solid var(--line);
+  box-shadow: var(--shadow); margin-bottom: 14px;
+}
+.counts-toolbar { margin-bottom: 16px; }
+.counts-toolbar select:disabled { opacity: .6; cursor: not-allowed; }
+.count-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.count-tile { padding: 20px 22px; border-top: 4px solid var(--c0); }
+.count-tile.c1 { border-top-color: var(--c1); }
+.count-tile-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.count-tile-label { font-size: .8rem; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: var(--ink-2); }
+.count-tile-num { font-size: 2.6rem; font-weight: 800; letter-spacing: -1px; line-height: 1.1; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
+.count-tile-q { margin: 0; font-size: .86rem; color: var(--ink-2); line-height: 1.4; }
+.count-tile-foot { margin: 8px 0 0; }
+.series-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; background: var(--c0); flex: none; }
+.series-dot.c1 { background: var(--c1); }
+.counts-table { padding: 6px 18px 12px; }
+.counts-table-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 12px 0 6px; }
+.counts-table-head strong { color: var(--brand-800); }
+.table-scroll { overflow-x: auto; max-height: 560px; overflow-y: auto; }
+.counts-table table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.counts-table th, .counts-table td { text-align: left; padding: 9px 8px; border-top: 1px solid var(--line); }
+.counts-table th {
+  position: sticky; top: 0; background: #fff; z-index: 1; font-size: .72rem; text-transform: uppercase;
+  letter-spacing: .8px; color: var(--ink-3); white-space: nowrap;
+}
+.counts-table .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.counts-table td.name { font-weight: 600; }
+.counts-table tfoot td { font-weight: 800; border-top: 2px solid var(--line); background: #f7faf9; }
+.click-row { cursor: pointer; transition: background .15s; }
+.click-row:hover, .click-row:focus-visible { background: var(--brand-50); outline: none; }
+.bar-cell { min-width: 170px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; }
+.cell-bar { height: 8px; border-radius: 4px; background: #eef2f1; overflow: hidden; display: block; }
+.cell-bar .fill { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.fill.c0 { background: var(--c0); }
+.fill.c1 { background: var(--c1); }
+.cell-num { min-width: 56px; }
+@media (max-width: 640px) {
+  .bar-cell { min-width: 0; grid-template-columns: auto; }
+  .cell-bar { display: none; }
+  .count-tile-num { font-size: 2rem; }
+}

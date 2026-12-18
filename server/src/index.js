@@ -5,7 +5,7 @@ import express from 'express';
 import cors from 'cors';
 import { config } from './config.js';
 import { accessMode } from './sheet.js';
-import { getSubmissions, getResponses, buildExcel, getYesNoSummary, getFollowUp, buildFollowUpExcel } from './service.js';
+import { getSubmissions, getResponses, buildExcel, getYesNoSummary, getFollowUp, buildFollowUpExcel, buildYesNoExcel, buildCountsExcel } from './service.js';
 
 const app = express();
 app.use(cors());
@@ -42,6 +42,28 @@ app.get('/api/export', async (req, res) => {
 app.get('/api/admin/yesno', async (_req, res) => {
   try {
     res.json(await getYesNoSummary());
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+function sendExcel(res, { buffer, filename }) {
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
+  res.send(buffer);
+}
+
+app.get('/api/admin/yesno-export', async (req, res) => {
+  try {
+    sendExcel(res, await buildYesNoExcel(String(req.query.question || ''), String(req.query.answer || '')));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get('/api/admin/counts-export', async (req, res) => {
+  try {
+    sendExcel(res, await buildCountsExcel(req.query.jamiat ? String(req.query.jamiat) : ''));
   } catch (err) {
     res.status(502).json({ error: err.message });
   }

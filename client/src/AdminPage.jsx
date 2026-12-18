@@ -4,6 +4,8 @@ import AnswersModal from './AnswersModal.jsx';
 import StatTile from './StatTile.jsx';
 import YesNoChart from './YesNoChart.jsx';
 import LiveBadge from './LiveBadge.jsx';
+import DownloadMenu from './DownloadMenu.jsx';
+import CountsSection from './CountsSection.jsx';
 import { usePolling } from './usePolling.js';
 
 const pct = (n, total) => (total ? Math.round((n / total) * 100) : 0);
@@ -34,6 +36,20 @@ function SplitBar({ yes, no, onPick }) {
   );
 }
 
+const YES_NO_DOWNLOADS = [
+  { key: 'yes', label: 'Only Yes', hint: 'Jamiat and Jamaat of every jamaat that answered Yes' },
+  { key: 'no', label: 'Only No', hint: 'Jamiat and Jamaat of every jamaat that answered No' },
+  { key: 'all', label: 'Yes and No', hint: 'Jamiat, Jamaat and Answer for both' },
+];
+
+function YesNoDownload({ index, q }) {
+  const items = YES_NO_DOWNLOADS.map((d) => ({
+    ...d,
+    href: `/api/admin/yesno-export?${new URLSearchParams({ question: q.question, answer: d.key })}`,
+  }));
+  return <DownloadMenu title={`Q${index + 1} answers`} items={items} label="⬇ Excel ▾" className="btn ghost sm" />;
+}
+
 function QuestionCard({ index, q, onPick }) {
   const total = q.yes.count + q.no.count;
   return (
@@ -41,6 +57,7 @@ function QuestionCard({ index, q, onPick }) {
       <div className="q-head">
         <span className="q-num">Q{index + 1}</span>
         <h2 className="q-text">{q.question}</h2>
+        <YesNoDownload index={index} q={q} />
       </div>
       <SplitBar yes={q.yes.count} no={q.no.count} onPick={onPick} />
       <div className="q-counts">
@@ -154,6 +171,8 @@ export default function AdminPage() {
       </header>
 
       <main className="container">
+        {payload?.counts && <CountsSection counts={payload.counts} />}
+
         <div className="section-head">
           <h2>Yes / No questions</h2>
           <div className="legend">
