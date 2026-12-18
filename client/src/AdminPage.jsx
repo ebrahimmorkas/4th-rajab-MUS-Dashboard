@@ -50,6 +50,22 @@ function YesNoDownload({ index, q }) {
   return <DownloadMenu title={`Q${index + 1} answers`} items={items} label="⬇ Excel ▾" className="btn ghost sm" />;
 }
 
+const ALL_HINTS = {
+  yes: 'One sheet per question with the jamaats that answered Yes, plus a summary',
+  no: 'One sheet per question with the jamaats that answered No, plus a summary',
+  all: 'A summary, every jamaat’s answers side by side, and one sheet per question',
+};
+
+/** Every Yes/No question in one Excel file. */
+function AllYesNoDownload() {
+  const items = YES_NO_DOWNLOADS.map((d) => ({
+    ...d,
+    hint: ALL_HINTS[d.key],
+    href: `/api/admin/yesno-export?${new URLSearchParams({ answer: d.key })}`,
+  }));
+  return <DownloadMenu title="All questions in one file" items={items} label="⬇ All questions ▾" className="btn gold sm" />;
+}
+
 function QuestionCard({ index, q, onPick }) {
   const total = q.yes.count + q.no.count;
   return (
@@ -178,6 +194,7 @@ export default function AdminPage() {
           <div className="legend">
             <span><span className="dot yes" /> Yes</span>
             <span><span className="dot no" /> No</span>
+            {qs.length > 0 && <AllYesNoDownload />}
             <button className="btn ghost sm" onClick={reload} disabled={loading}>
               <span className={loading ? 'spin' : ''} aria-hidden>↻</span> Refresh
             </button>

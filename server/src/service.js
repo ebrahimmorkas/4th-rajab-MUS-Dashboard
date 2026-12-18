@@ -203,27 +203,19 @@ const xlsx = async (wb) => Buffer.from(await wb.xlsx.writeBuffer());
 
 const YES_NO_FILTERS = { yes: 'Only Yes', no: 'Only No', all: 'Yes and No' };
 
-/**
- * Excel of one Yes/No question's answers. answer 'yes' or 'no': Jamiat | Jamaat.
- * answer 'all': Jamiat | Jamaat | Answer (Yes rows first).
- */
-export async function buildYesNoExcel(question, answer) {
-  if (!YES_NO_FILTERS[answer]) throw new Error(`Unknown answer "${answer}". Use yes, no or all.`);
-  const data = await getYesNoSummary();
-  const qi = data.questions.findIndex((q) => key(q.question) === key(question));
-  if (qi === -1) throw new Error('That Yes/No question was not found.');
-  const q = data.questions[qi];
-
+/** Rows of one Yes/No question: [Jamiat, Jamaat] or, for 'all', [Jamiat, Jamaat, Answer] with Yes rows first. */
+function yesNoRows(q, answer) {
   const rows = [];
   for (const k of answer === 'all' ? ['yes', 'no'] : [answer]) {
     const list = q[k].jamiats.flatMap((j) => j.jamaats.map((m) => [j.name, m]));
     list.sort((a, b) => byName(a[0], b[0]) || byName(a[1], b[1]));
     for (const [jamiat, jamaat] of list) rows.push(answer === 'all' ? [jamiat, jamaat, k === 'yes' ? 'Yes' : 'No'] : [jamiat, jamaat]);
   }
+  return rows;
+}
 
-  const wb = new ExcelJS.Workbook();
-  wb.created = new Date();
-  const ws = wb.addWorksheet(sheetName(`Q${qi + 1} ${YES_NO_FILTERS[answer]}`, new Set()), { views: [{ state: 'frozen', ySplit: 1 }] });
+function addYesNoSheet(wb, name, rows, answer) {
+  const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
   ws.columns = [
     { header: 'Jamiat', width: 24 },
     { header: 'Jamaat', width: 40 },
@@ -231,8 +223,73 @@ export async function buildYesNoExcel(question, answer) {
   ];
   ws.addRows(rows);
   styleHeader(ws, ws.columns.length);
+  return ws;
+}
 
-  const filename = `Q${qi + 1} ${YES_NO_FILTERS[answer]} - ${fileSafe(q.question)} - ${today()}.xlsx`;
+/**
+ * Excel of Yes/No answers. answer 'yes' or 'no': Jamiat | Jamaat. answer 'all': Jamiat | Jamaat | Answer.
+ * With a question: one sheet for it. Without: every Yes/No question in one file, as
+ * a Questions sheet (counts), an All answers sheet (Yes and No only: one row per jamaat,
+ * one column per question), then one sheet per question.
+ */
+export async function buildYesNoExcel(question, answer) {
+  if (!YES_NO_FILTERS[answer]) throw new Error(`Unknown answer "${answer}". Use yes, no or all.`);
+  const data = await getYesNoSummary();
+  const wb = new ExcelJS.Workbook();
+  wb.created = new Date();
+
+  if (question) {
+    const qi = data.questions.findIndex((q) => key(q.question) === key(question));
+    if (qi === -1) throw new Error('That Yes/No question was not found.');
+    const q = data.questions[qi];
+    addYesNoSheet(wb, sheetName(`Q${qi + 1} ${YES_NO_FILTERS[answer]}`, new Set()), yesNoRows(q, answer), answer);
+    const filename = `Q${qi + 1} ${YES_NO_FILTERS[answer]} - ${fileSafe(q.question)} - ${today()}.xlsx`;
+    return { buffer: await xlsx(wb), filename };
+  }
+
+  if (!data.questions.length) throw new Error('No Yes/No questions found in the form yet.');
+  const used = new Set();
+  const frozen = { views: [{ state: 'frozen', ySplit: 1 }] };
+
+  const summary = wb.addWorksheet(sheetName('Questions', used), frozen);
+  summary.columns = [
+    { header: '#', width: 6 },
+    { header: 'Question', width: 70 },
+    { header: 'Yes', width: 8 },
+    { header: 'No', width: 8 },
+    { header: 'Blank', width: 8 },
+  ];
+  data.questions.forEach((q, i) => summary.addRow([`Q${i + 1}`, q.question, q.yes.count, q.no.count, q.unanswered]));
+  summary.getColumn(2).alignment = { wrapText: true, vertical: 'top' };
+  styleHeader(summary, 5);
+
+  if (answer === 'all') {
+    // One row per jamaat that answered Yes or No to at least one question.
+    const byJamaat = new Map();
+    data.questions.forEach((q, i) => {
+      for (const k of ['yes', 'no']) {
+        for (const j of q[k].jamiats) {
+          for (const m of j.jamaats) {
+            const id = `${key(j.name)}|${key(m)}`;
+            if (!byJamaat.has(id)) byJamaat.set(id, [j.name, m, ...data.questions.map(() => '')]);
+            byJamaat.get(id)[2 + i] = k === 'yes' ? 'Yes' : 'No';
+          }
+        }
+      }
+    });
+    const matrix = wb.addWorksheet(sheetName('All answers', used), frozen);
+    matrix.columns = [
+      { header: 'Jamiat', width: 24 },
+      { header: 'Jamaat', width: 40 },
+      ...data.questions.map((_, i) => ({ header: `Q${i + 1}`, width: 8 })),
+    ];
+    matrix.addRows([...byJamaat.values()].sort((a, b) => byName(a[0], b[0]) || byName(a[1], b[1])));
+    styleHeader(matrix, matrix.columns.length);
+  }
+
+  data.questions.forEach((q, i) => addYesNoSheet(wb, sheetName(`Q${i + 1}`, used), yesNoRows(q, answer), answer));
+
+  const filename = `All Yes-No questions - ${YES_NO_FILTERS[answer]} - ${today()}.xlsx`;
   return { buffer: await xlsx(wb), filename };
 }
 
